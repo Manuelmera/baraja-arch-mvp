@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>BarajaArch MVP — Juego de Cartas</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+    .container { max-width: 960px; margin: auto; background: #1e293b; padding: 20px; border-radius: 10px; }
+    h1 { color: #38bdf8; margin-top: 0; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+    input, select, button { padding: 8px 12px; border-radius: 6px; border: 1px solid #475569; font-size: 14px; }
+    button { background: #0284c7; color: white; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #0369a1; }
+    button.close-btn { background: #16a34a; }
+    .cards { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    .card { background: #f8fafc; color: #0f172a; padding: 10px 14px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+    .card:hover { background: #bae6fd; }
+    .badge { background: #334155; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+    #log { background: #020617; padding: 10px; border-radius: 6px; font-family: monospace; font-size: 12px; max-height: 150px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>BarajaArch MVP — Clásica (4-3-3) &amp; Apuntado (101)</h1>
+  <div class="row">
+    <input id="playerId" placeholder="ID Jugador (ej. u1)" value="u1" />
+    <input id="playerName" placeholder="Nombre" value="Jugador 1" />
+    <select id="mode">
+      <option value="CLASICA">Modalidad Clásica (4-3-3)</option>
+      <option value="APUNTADO">Modalidad Apuntado (101 pts)</option>
+    </select>
+    <button onclick="createGame()">Crear Sala</button>
+    <input id="sessionId" placeholder="ID Sala" />
+    <button onclick="joinGame()">Unirse</button>
+    <button onclick="startGame()">Iniciar Partida</button>
+  </div>
+
+  <div class="row">
+    <span class="badge" id="statusBadge">Estado: Sin sala</span>
+    <span class="badge" id="turnBadge">Turno: -</span>
+    <span class="badge" id="versionBadge">Versión: 0</span>
+    <span class="badge" id="leftoverBadge">Puntos sueltos: 0</span>
+  </div>
+
+  <div class="row">
+    <button onclick="drawCard(false)">Robar del Mazo</button>
+    <button onclick="drawCard(true)">Robar del Pozo (<span id="topDiscard">-</span>)</button>
+    <button class="close-btn" onclick="attemptClose()">Declarar Cierre de Ronda</button>
+  </div>
+
+  <h3>Tu Mano (haz clic en una carta para descartar):</h3>
+  <div class="cards" id="handContainer"></div>
+
+  <h3>Marcador Acumulado:</h3>
+  <pre id="scoresBox">{}</pre>
+  <div id="log"></div>
+</div>
+
+<script>
+let currentVersion = 1;
+function log(msg) {
+  const el = document.getElementById("log");
+  el.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}<br>` + el.innerHTML;
+}
+async function createGame() {
+  const res = await fetch("/games", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      mode: document.getElementById("mode").value,
+      bet: 1000,
+      host_id: document.getElementById("playerId").value,
+      host_name: document.getElementById("playerName").value
+    })
+  });
+  const data = await res.json();
+  document.getElementById("sessionId").value = data.id;
+  log("Sala creada: " + data.id);
+  pollState();
+}
+async function joinGame() {
+  const sid = document.getElementById("sessionId").value;
+  const res = await fetch(`/games/${sid}/join`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      player_id: document.getElementById("playerId").value,
+      player_name: document.getElementById("playerName").value
+    })
+  });
+  log("Unido a sala: " + res.status);
+  pollState();
+}
+async function startGame() {
+  const sid = document.getElementById("sessionId").value;
+  await fetch(`/games/${sid}/start`, { method: "POST" });
+  log("Partida iniciada");
+  pollState();
+}
+async function drawCard(fromDiscard) {
+  const sid = document.getElementById("sessionId").value;
+  const pid = document.getElementById("playerId").value;
+  const res = await fetch(`/games/${sid}/draw`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ player_id: pid, observed_version: currentVersion, from_discard: fromDiscard })
+  });
+  if (!res.ok) log("Error al robar: " + (await res.json()).detail);
+  pollState();
+}
+async function discardCard(cardId) {
+  const sid = document.getElementById("sessionId").value;
+  const pid = document.getElementById("playerId").value;
+  const res = await fetch(`/games/${sid}/discard`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ player_id: pid, card_id: cardId, observed_version: currentVersion })
+  });
+  if (!res.ok) log("Error al descartar: " + (await res.json()).detail);
+  pollState();
+}
+async function attemptClose() {
+  const sid = document.getElementById("sessionId").value;
+  const pid = document.getElementById("playerId").value;
+  const res = await fetch(`/games/${sid}/close`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ player_id: pid, observed_version: currentVersion })
+  });
+  const data = await res.json();
+  if (!res.ok) log("Cierre rechazado: " + data.detail);
+  else log("¡Cierre exitoso! " + JSON.stringify(data.last_close_validation));
+  pollState();
+}
+async function pollState() {
+  const sid = document.getElementById("sessionId").value;
+  const pid = document.getElementById("playerId").value;
+  if (!sid) return;
+  const res = await fetch(`/games/${sid}/state?viewer_id=${pid}`);
+  if (!res.ok) return;
+  const state = await res.json();
+  currentVersion = state.version;
+  document.getElementById("statusBadge").innerText = `Estado: ${state.status} (Ronda ${state.round_number})`;
+  document.getElementById("turnBadge").innerText = `Turno: ${state.current_turn || "-"} (${state.turn_phase})`;
+  document.getElementById("versionBadge").innerText = `Versión: ${state.version}`;
+  document.getElementById("topDiscard").innerText = state.top_discard || "vacío";
+  document.getElementById("scoresBox").innerText = JSON.stringify(state.accumulated_scores, null, 2);
+
+  const hand = state.hands[pid] || [];
+  const container = document.getElementById("handContainer");
+  container.innerHTML = "";
+  hand.forEach(c => {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerText = c;
+    div.onclick = () => discardCard(c);
+    container.appendChild(div);
+  });
+  if (hand.length > 0 && !hand[0].startsWith("HIDDEN")) {
+    const prev = await fetch("/preview-hand", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ hand })
+    });
+    const pdata = await prev.json();
+    document.getElementById("leftoverBadge").innerText = `Puntos sueltos: ${pdata.leftover_points}`;
+  }
+}
+setInterval(pollState, 1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+@startuml
+title Diagrama UML de Despliegue - BarajaArch MVP
+node "Dispositivo del Jugador" as Client {
+    artifact "Navegador Web" as Browser
+    artifact "HTML / CSS / JavaScript" as Frontend
+}
+node "Servidor de Aplicación" as Server {
+    component "FastAPI Application" as API
+    package "Monolito Modular" {
+        component "Presentation / API Routes" as Presentation
+        component "RoomSession" as Room
+        component "DeckManagement" as Deck
+        component "TurnOrchestrator" as Turn
+        component "RoundScoring" as Scoring
+        component "BettingPot" as Betting
+        package "Microkernel de Reglas" {
+            component "GameModeRegistry" as Registry
+            interface "IGameModePlugin" as Contract
+            component "ReglaClasicaPlugin" as Classic
+            component "ReglaApuntadoPlugin" as Apuntado
+            component "HandEvaluator" as Evaluator
+        }
+        component "GameStateRepository" as Repository
+        component "RealtimeSync" as Sync
+    }
+}
+node "Almacenamiento Local del Servidor" as Storage {
+    database "SQLite Database" as DB
+}
+Browser --> API : HTTP / REST (JSON)
+API --> Presentation
+Presentation --> Room
+Presentation --> Turn
+Presentation --> Sync
+Turn --> Registry
+Registry --> Contract
+Classic ..|> Contract
+Apuntado ..|> Contract
+Classic --> Evaluator
+Apuntado --> Evaluator
+Turn --> Deck
+Turn --> Scoring
+Scoring --> Betting
+Turn --> Repository
+Room --> Repository
+Scoring --> Repository
+Repository --> DB : SQLAlchemy / SQL
+Sync --> Repository : Consultar estado
+@enduml

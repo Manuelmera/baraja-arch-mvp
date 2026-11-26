@@ -1,0 +1,32 @@
+[
+  {
+    "session_id": "a4f91c02",
+    "user_id": "U01",
+    "mode": "CLASICA",
+    "action": "POST /games/a4f91c02/close",
+    "observed_version": 18,
+    "http_status": 200,
+    "server_latency_ms": 42,
+    "result": "Cierre Clásico válido (4-3-3)"
+  },
+  {
+    "session_id": "b7e20d11",
+    "user_id": "U02",
+    "mode": "APUNTADO",
+    "action": "POST /games/b7e20d11/close",
+    "observed_version": 24,
+    "http_status": 422,
+    "server_latency_ms": 38,
+    "result": "Sobrante inválido (7 pts): debe ser estrictamente menor a 5 puntos."
+  },
+  {
+    "session_id": "b7e20d11",
+    "user_id": "U02",
+    "mode": "APUNTADO",
+    "action": "POST /games/b7e20d11/close",
+    "observed_version": 28,
+    "http_status": 200,
+    "server_latency_ms": 51,
+    "result": "Cierre Apuntado válido: 3 ternas y sobrante de 3 pts (< 5)."
+  }
+]
